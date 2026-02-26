@@ -1,0 +1,6 @@
+type: service
+name: echo
+image: nginx:1.27-alpine
+replicas: 2
+port: 8080
+version: "1"

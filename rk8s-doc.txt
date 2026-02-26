@@ -1,0 +1,419 @@
+
+
+VARIABLES
+
+var (
+	apiAddr string
+)
+var applyCmd = &cobra.Command{
+	Use:   "apply -f FILE",
+	Short: "Create or update resources from YAML/JSON",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		file, _ := cmd.Flags().GetString("file")
+		if file == "" {
+			return fmt.Errorf("‑f/‑‑file is required")
+		}
+		err := ApplyConfig(file)
+		if err != nil {
+			return err
+		}
+		return nil
+	},
+}
+    applyCmd is to apply YAML manifests
+
+var deleteCmd = &cobra.Command{
+	Use:   "delete [svc|deploy] NAME",
+	Short: "Delete a service or deployment",
+	Args:  cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		kind, name := args[0], args[1]
+		err := DeleteResource(kind, name)
+		if err != nil {
+			return
+		}
+	},
+}
+    deleteCmd is to delete a service or deployment
+
+var getCmd = &cobra.Command{
+	Use:   "get [svc|deploy]",
+	Short: "List services or deployments",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		kind := args[0]
+		err := GetResources(kind)
+		if err != nil {
+			return
+		}
+	},
+}
+    getCmd is to list services or deployments
+
+var logsCmd = &cobra.Command{
+	Use:   "logs SVC_NAME",
+	Short: "Stream logs from all replicas of a service",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		svcname := args[0]
+
+		err := LogService(svcname)
+		if err != nil {
+			return
+		}
+	},
+}
+    logsCmd is to stream logs from a service
+
+var rootCmd = &cobra.Command{
+	Use:   "rkctl",
+	Short: "rkctl – CLI for RaftK8s",
+	Long:  `Interact with a RaftK8s cluster (apply, delete, get, logs).`,
+	Run: func(cmd *cobra.Command, args []string) {
+		_ = cmd.Help()
+	},
+}
+    rootCmd is the `rkctl` command
+
+
+FUNCTIONS
+
+func ApplyConfig(file string) error
+    ApplyConfig applies a YAML or JSON configuration file
+
+func DeleteResource(kind, name string) error
+    DeleteResource deletes a service or deployment
+
+func GetResources(kind string) error
+    GetResources lists services or deployments
+
+func LogService(svc string) error
+    LogService fetches logs for a service
+
+func init()
+    init the root command and its sub‑commands
+
+func main()
+func printHTTPResponse(resp *http.Response) error
+package runtime // import "raft-k8s/src/rk8s/runtime"
+
+api.go implementation handles the service and deployment API requests sent from
+the controller, the rkctl CLI, or the web UI.
+
+Package runtime rk8s.go implements a container orchestration system built on
+Raft consensus. It provides a distributed, fault-tolerant service that manages
+Docker containers across multiple nodes, ensuring strong consistency of the
+cluster state.
+
+FUNCTIONS
+
+func CreateContainer(ctx context.Context, cli *client.Client, image string, labels map[string]string) (string, error)
+    CreateContainer creates a Docker container from an image.
+
+func InspectContainer(ctx context.Context, cli *client.Client, containerID string) (types.ContainerJSON, error)
+    InspectContainer returns detailed information about a container.
+
+func ListContainers(ctx context.Context, cli *client.Client) ([]types.Container, error)
+    ListContainers returns only containers that are currently running. Pass
+    `runningOnly = false` if you want *all* containers instead.
+
+func LogContainer(ctx context.Context, cli *client.Client, containerID string) (string, error)
+    LogContainer returns the logs of a container as a string.
+
+func PullImage(ctx context.Context, cli *client.Client, image string) error
+    PullImage pulls a Docker image from a registry.
+
+func RemoveContainer(ctx context.Context, cli *client.Client, containerID string) error
+    RemoveContainer removes a Docker container by ID.
+
+func RemoveImage(ctx context.Context, cli *client.Client, imageID string) error
+    RemoveImage removes a Docker image by ID or name.
+
+func StartContainer(ctx context.Context, cli *client.Client, containerID string) error
+    StartContainer starts a Docker container by ID.
+
+func StopContainer(ctx context.Context, cli *client.Client, containerID string) error
+    StopContainer stops a Docker container by ID.
+
+func generateCaddr(raftAddr string) string
+func mustJSONMarshal(v interface{}) []byte
+    mustJSONMarshal is a helper that panics on marshal error; only used in
+    fast‑path.
+
+
+TYPES
+
+type Command struct {
+	Type      CommandType     `json:"type"`
+	RequestID string          `json:"request_id"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+type CommandType int
+
+const (
+	CmdSvcApply CommandType = iota
+	CmdDeployApply
+	CmdSvcDelete
+	CmdDeployDelete
+	CmdSvcGet
+	CmdDeployGet
+	CmdSvcLog
+	CmdDeployLog
+)
+type ControlService struct {
+	node *Worker
+}
+    ControlService implements the WorkerControlInterface for a Worker.
+    It handles remote control requests to manage the worker's lifecycle.
+
+type CreateContainerRequest struct {
+	Image string `json:"image"` // Image is the name of the Docker image to use for the container.
+	Port  int    `json:"port"`  // Port is the container port that should be exposed.
+}
+    CreateContainerRequest represents a request to create a Docker container.
+
+type CreateContainerResponse struct {
+	ContainerID string `json:"container_id"` // ContainerID is the ID of the newly created container.
+}
+    CreateContainerResponse contains the result of a container creation
+    operation.
+
+type DeleteRequest struct {
+	Type string `json:"type"` // "service" or "deployment"
+	Name string `json:"name"`
+}
+    DeleteRequest represents a request to delete a service or deployment
+
+type DeploymentResponse struct {
+	Name     string            `json:"name"`
+	Services []ServiceResponse `json:"services"`
+	Version  string            `json:"version"`
+	Status   string            `json:"status"`
+}
+    DeploymentResponse represents a deployment status
+
+type DeploymentSpec struct {
+	Type     string        `json:"type"`
+	Name     string        `json:"name"`
+	Services []ServiceSpec `json:"services"`
+	Version  string        `json:"version"`
+}
+    DeploymentSpec represents the specification of a deployment YAML/JSON
+
+type ErrorResponse struct {
+	Error string `json:"error"`
+}
+    ErrorResponse represents an error response
+
+type HealthResponse struct {
+	ID     int    `json:"id"`     // Worker ID
+	Role   string `json:"role"`   // Raft role: leader|follower|candidate
+	Leader bool   `json:"leader"` // True if this node is the current leader
+	Active bool   `json:"active"` // True if the node is serving requests
+}
+    HealthResponse is the JSON body returned by GET /health.
+
+type ListContainersResponse struct {
+	Containers []types.Container `json:"containers"` // Containers is the list of containers retrieved from Docker.
+}
+    ListContainersResponse contains the result of a list containers operation.
+
+type LogContainerRequest struct {
+	ContainerID string `json:"container_id"` // ContainerID is the ID of the container to get logs from.
+}
+    LogContainerRequest represents a request to fetch logs from a Docker
+    container.
+
+type LogContainerResponse struct {
+	Logs string `json:"logs"` // Logs contain the container logs as a string.
+}
+    LogContainerResponse contains the logs from a container.
+
+type LogsResponse struct {
+	Name string `json:"name"`
+	Logs string `json:"logs"`
+}
+    LogsResponse represents container logs response
+
+type PullImageRequest struct {
+	Image string `json:"image"` // Image is the name of the Docker image to pull (e.g., "nginx:1.27-alpine").
+}
+    PullImageRequest represents a request to pull a Docker image.
+
+type RemoveContainerRequest struct {
+	ContainerID string `json:"container_id"` // ContainerID is the ID of the container to remove.
+}
+    RemoveContainerRequest represents a request to remove a Docker container.
+
+type ServiceResponse struct {
+	Name       string            `json:"name"`
+	Image      string            `json:"image"`
+	Replicas   int               `json:"replicas"`
+	Env        map[string]string `json:"env"`
+	Version    string            `json:"version"`
+	Status     string            `json:"status"`
+	Containers []string          `json:"containers,omitempty"`
+}
+    ServiceResponse represents a service status
+
+type ServiceSpec struct {
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Image    string `json:"image"`
+	Replicas int    `json:"replicas"`
+	Port     int    `json:"port"`
+	Version  string `json:"version"`
+}
+    ServiceSpec represents the specification of a service YAML/JSON
+
+type ServiceStatus struct {
+	svcStatus          map[string]bool     // svcStatus maps service names to their active status
+	deployStatus       map[string]bool     // deployStatus maps deployment names to their active status
+	replicas           map[string]int      // replicas maps service names to the number of replicas
+	containers         map[string][]string // containers maps service names to the IDs of their running containers
+	deploymentServices map[string][]string // deploymentServices maps deployment names to the services list contain
+}
+    ServiceStatus tracks the status of services and deployments in the cluster.
+    This serves as the local KV store to support operations like 'rkctl get svc'
+    and 'rkctl get deploy'.
+
+type StartContainerRequest struct {
+	ContainerID string `json:"container_id"` // ContainerID is the ID of the container to start.
+}
+    StartContainerRequest represents a request to start a Docker container.
+
+type SuccessResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message,omitempty"`
+}
+    SuccessResponse represents a success response
+
+type Worker struct {
+	id                int                         // id is the unique identifier for this worker in the cluster
+	myInfo            WorkerInfo                  // myInfo contains this worker's network information
+	allInfo           []WorkerInfo                // allInfo contains network information for all workers in the cluster
+	active            bool                        // active indicates whether this worker is currently active in the cluster
+	serviceStatus     *ServiceStatus              // serviceStatus maintains the local state of services and deployments
+	isLeader          map[int]bool                // isLeader tracks whether this node is the Raft leader
+	latestCommitIndex map[int]bool                // latestCommitIndex tracks the latest commit index processed in the Raft cluster
+	httpServer        *http.Server                // httpServer serves the REST API for client interactions
+	controlStub       *remote.Callee              // controlStub provides remote control capabilities
+	applyCh           map[int]chan raft.ApplyMsg  // applyCh receives messages from Raft that need to be applied to the FSM
+	resultCh          map[string]chan interface{} // resultCh is used to communicate operation results
+	raftNode          *raft.RaftNode              // raftNode is the Raft node instance for this worker
+	mu                sync.Mutex                  // mu protects concurrent access to Worker fields
+}
+    Worker is a data structure representing a node in the RaftK8s cluster.
+    Each Worker is both a Raft peer (participating in consensus) and a node
+    agent (reconciling the desired state with local Docker commands).
+
+func NewWorker(pInfo []WorkerInfo, index int) *Worker
+    NewWorker creates a new worker instance with the provided information.
+    pInfo contains information about all peers in the cluster, and the index
+    specifies which peer this worker represents.
+
+func (w *Worker) applyCommand(cmd Command) interface{}
+    applyCommand applies a command to the local state machine
+
+func (w *Worker) applyDeployment(spec DeploymentSpec) bool
+    applyDeployment creates (or updates) every service contained in a deployment
+    and records the mapping deployment to services.
+
+func (w *Worker) applyService(spec ServiceSpec) bool
+
+func (w *Worker) deleteDeployment(name string) bool
+    deleteDeployment stops and removes all containers that belong to a
+    deployment
+
+func (w *Worker) deleteService(name string) bool
+    deleteService stops and removes all containers that belong to a service and
+    clears its records from ServiceStatus.
+
+func (w *Worker) forwardToLeader(cmdType CommandType, payload interface{}) (interface{}, error)
+
+func (w *Worker) getDeploymentLogs(name string) (string, error)
+    getDeploymentLogs retrieves logs for all services in a deployment
+
+func (w *Worker) getServiceLogs(name string) (string, error)
+    getServiceLogs retrieves logs for a specific service
+
+func (w *Worker) handleDeployApply(rw http.ResponseWriter, r *http.Request)
+    handleDeployApply handles deployment apply requests
+
+func (w *Worker) handleDeployDelete(rw http.ResponseWriter, r *http.Request)
+    handleDeployDelete handles deployment delete requests
+
+func (w *Worker) handleGetDeploy(rw http.ResponseWriter, r *http.Request)
+    handleGetDeploy handles deployment get requests
+
+func (w *Worker) handleGetSvc(rw http.ResponseWriter, r *http.Request)
+    handleGetSvc handles service get requests
+
+func (w *Worker) handleHealth(rw http.ResponseWriter, r *http.Request)
+    handleHealth answers a liveness / readiness probe.
+
+func (w *Worker) handleLogDeploy(rw http.ResponseWriter, r *http.Request)
+    handleLogDeploy handles deployment logs requests
+
+func (w *Worker) handleLogSvc(rw http.ResponseWriter, r *http.Request)
+    handleLogSvc handles service logs requests
+
+func (w *Worker) handleSvcApply(rw http.ResponseWriter, r *http.Request)
+    handleSvcApply handles service apply requests
+
+func (w *Worker) handleSvcDelete(rw http.ResponseWriter, r *http.Request)
+    handleSvcDelete handles service delete requests
+
+func (w *Worker) initHTTPServer()
+    initHTTPServer initializes the HTTP server for the worker
+
+func (w *Worker) processAppliedCommand(cmdBytes []byte)
+    processAppliedCommand processes the command after it has been applied by
+    Raft
+
+func (w *Worker) submitCommand(cmdType CommandType, payload interface{}) (interface{}, error)
+    submitCommand submits a command to the Raft
+
+type WorkerControlInterface struct {
+	Activate   func() remote.RemoteError
+	Deactivate func() remote.RemoteError
+	Terminate  func() remote.RemoteError
+	GetStatus  func() remote.RemoteError
+}
+    WorkerControlInterface defines the remote control operations that can be
+    performed on a Worker node. These operations control the lifecycle of the
+    node.
+
+type WorkerInfo struct {
+	Id          int    // Id is the unique identifier for the worker
+	ControlAddr string // ControlAddr is the address for control plane API requests
+	RaftAddr    string // RaftAddr is the address for Raft consensus protocol communication
+}
+    WorkerInfo contains network addressing information for a Worker. This is
+    used to establish connections between nodes in the cluster.
+
+
+
+FUNCTIONS
+
+func main()
+func mustAtoi(s string) int
+    mustAtoi converts string to int and panics on error
+
+func parseCluster(str string) ([]runtime.WorkerInfo, error)
+    parseCluster parses the --cluster flag. format:
+
+        id:raftAddr:controlAddr,id2:raftAddr2:controlAddr2,...
+
+
+TYPES
+
+type WorkerFlag struct {
+	id          int
+	controlAddr string
+	raftAddr    string
+	clusterStr  string
+}
+    WorkerFlag CLI flags
+

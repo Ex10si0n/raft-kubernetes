@@ -1,0 +1,6 @@
+{
+  "type": "deployment",
+  "name": "nginx-deploy",
+  "svc": ["echo"],
+  "version": "1"
+}
